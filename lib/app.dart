@@ -29,6 +29,8 @@ class MediLinkApp extends StatelessWidget {
                   ? ConnectionUnavailableScreen(
                       loading: auth.checkingBackend,
                       onRetry: auth.retryStartupConnection,
+                      message: auth.startupError,
+                      onLogout: auth.signedIn ? auth.signOut : null,
                     )
                   : auth.signedIn
                       ? HomeShell(auth: auth)

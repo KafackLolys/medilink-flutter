@@ -55,8 +55,9 @@ Write-Host "[DEBUG] .env.json lu, API_BASE_URL = $($config.API_BASE_URL)" -Foreg
 if ([string]::IsNullOrWhiteSpace([string]$config.API_BASE_URL)) {
   throw "API_BASE_URL est vide dans .env.json : l'APK ne pourra pas enregistrer son token FCM auprès de MediLink/Novu."
 }
-if ([string]::IsNullOrWhiteSpace([string]$config.GOOGLE_CLIENT_ID)) {
-  throw "GOOGLE_CLIENT_ID est vide dans .env.json."
+if ([string]::IsNullOrWhiteSpace([string]$config.GOOGLE_WEB_CLIENT_ID) -and
+    [string]::IsNullOrWhiteSpace([string]$config.GOOGLE_CLIENT_ID)) {
+  throw "GOOGLE_WEB_CLIENT_ID est vide dans .env.json."
 }
 
 $firebaseConfigPath = Join-Path $PSScriptRoot 'android\app\google-services.json'

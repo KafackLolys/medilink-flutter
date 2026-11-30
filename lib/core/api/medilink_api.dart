@@ -21,6 +21,7 @@ class MedilinkApi {
   String? _idToken;
   String? _refreshToken;
   String? _userId;
+  bool _refreshRejected = false;
   void Function()? onSessionExpired;
 
   bool get isConfigured => _apiBaseUrl.trim().isNotEmpty;
@@ -38,6 +39,7 @@ class MedilinkApi {
     _refreshToken = session['refreshToken']?.toString();
     final user = session['user'];
     _userId = user is Map ? user['id']?.toString() : null;
+    _refreshRejected = false;
   }
 
   Future<Map<String, dynamic>?> restoreSession() async {
@@ -52,13 +54,11 @@ class MedilinkApi {
       if (session['idToken']?.toString().isNotEmpty != true ||
           user is! Map ||
           user['id'] == null) {
-        await clearSession();
         return null;
       }
       _applySession(session);
       return session;
     } on FormatException {
-      await clearSession();
       return null;
     }
   }
@@ -76,10 +76,11 @@ class MedilinkApi {
     }
   }
 
-  Future<void> clearSession() async {
+  Future<void> _clearSession() async {
     _idToken = null;
     _refreshToken = null;
     _userId = null;
+    _refreshRejected = false;
     try {
       await _secureStorage.delete(key: _sessionStorageKey);
     } catch (_) {
@@ -118,7 +119,7 @@ class MedilinkApi {
     try {
       if (isAuthenticated) await post('auth/v2/logout', const {});
     } finally {
-      await clearSession();
+      await _clearSession();
     }
   }
 
@@ -217,6 +218,7 @@ class MedilinkApi {
       if (response.statusCode == 401 &&
           authenticated &&
           retryOnUnauthorized &&
+          !_refreshRejected &&
           path != 'auth/v2/refresh' &&
           _refreshToken?.isNotEmpty == true) {
         try {
@@ -239,19 +241,18 @@ class MedilinkApi {
           );
         } on MedilinkApiException catch (exception) {
           if (![400, 401, 403].contains(exception.statusCode)) rethrow;
-          await clearSession();
+          _refreshRejected = true;
           onSessionExpired?.call();
           throw const MedilinkApiException(
-            'Session expirée. Veuillez vous reconnecter.',
+            'Le serveur a refusé la session enregistrée. Déconnectez-vous explicitement pour vous reconnecter.',
             statusCode: 401,
           );
         }
       }
       if (response.statusCode == 401 && authenticated) {
-        await clearSession();
         onSessionExpired?.call();
         throw const MedilinkApiException(
-          'Session expirée. Veuillez vous reconnecter.',
+          'Le serveur a refusé la session enregistrée. Déconnectez-vous explicitement pour vous reconnecter.',
           statusCode: 401,
         );
       }
@@ -349,6 +350,16 @@ class MedilinkApi {
     String? comment,
   }) async =>
       post(
+        'appointments/v2/${Uri.encodeComponent(id)}/review',
+        {'rating': rating, 'comment': comment},
+      );
+
+  Future<dynamic> appointmentUpdateReview(
+    String id, {
+    required num rating,
+    String? comment,
+  }) async =>
+      patch(
         'appointments/v2/${Uri.encodeComponent(id)}/review',
         {'rating': rating, 'comment': comment},
       );

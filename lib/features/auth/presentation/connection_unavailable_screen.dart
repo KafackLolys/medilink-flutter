@@ -6,10 +6,14 @@ class ConnectionUnavailableScreen extends StatelessWidget {
     super.key,
     required this.loading,
     required this.onRetry,
+    this.message,
+    this.onLogout,
   });
 
   final bool loading;
   final Future<void> Function() onRetry;
+  final String? message;
+  final Future<void> Function()? onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +40,10 @@ class ConnectionUnavailableScreen extends StatelessWidget {
                         ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Nous n’arrivons pas à joindre les services MediLink pour le moment. '
-                    'Vérifiez votre connexion Internet ou réessayez dans quelques instants.',
+                  Text(
+                    message ??
+                        'Nous n’arrivons pas à joindre les services MediLink pour le moment. '
+                            'Vérifiez votre connexion Internet ou réessayez dans quelques instants.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
@@ -76,9 +81,21 @@ class ConnectionUnavailableScreen extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (onLogout != null) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        onPressed: loading ? null : () => onLogout!(),
+                        icon: const Icon(Icons.logout_rounded),
+                        label: const Text('Se déconnecter'),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   const Text(
-                    'MediLink — votre santé, mieux connectée',
+                    'MediLink - votre santé, mieux connectée',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Color(0xFF98A2B3),

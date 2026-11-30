@@ -10,7 +10,7 @@ import '../../../core/services/push_notification_service.dart';
 
 class AuthController extends ChangeNotifier {
   AuthController() {
-    MedilinkApi.instance.onSessionExpired = _clearExpiredSession;
+    MedilinkApi.instance.onSessionExpired = _handleRejectedSession;
   }
 
   Map<String, dynamic>? _session;
@@ -174,8 +174,6 @@ class AuthController extends ChangeNotifier {
       startupError = null;
       connectionUnavailable = false;
     } catch (exception) {
-      _session = null;
-      await MedilinkApi.instance.logout();
       if (exception is MedilinkApiException && exception.statusCode == 401) {
         error = 'Email ou mot de passe incorrect.';
       } else {
@@ -232,16 +230,16 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final googleClientId = AppEnvironment.googleClientId;
-      if (googleClientId.isEmpty) {
+      final googleWebClientId = AppEnvironment.googleWebClientId;
+      if (googleWebClientId.isEmpty) {
         throw const FormatException(
-          'Configurez GOOGLE_CLIENT_ID pour activer la connexion Google.',
+          'Configurez GOOGLE_WEB_CLIENT_ID avec le Client ID OAuth de type Application Web.',
         );
       }
 
       final googleSignIn = GoogleSignIn(
-        clientId: kIsWeb ? googleClientId : null,
-        serverClientId: googleClientId,
+        clientId: kIsWeb ? googleWebClientId : null,
+        serverClientId: googleWebClientId,
         scopes: <String>['email', 'profile'],
       );
 
@@ -265,12 +263,12 @@ class AuthController extends ChangeNotifier {
           'Configurez SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY pour Google.',
         );
       }
-      final supabaseResponse = await Supabase.instance.client.auth
-          .signInWithIdToken(
-            provider: OAuthProvider.google,
-            idToken: googleAuthentication.idToken!,
-            accessToken: googleAuthentication.accessToken!,
-          );
+      final supabaseResponse =
+          await Supabase.instance.client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: googleAuthentication.idToken!,
+        accessToken: googleAuthentication.accessToken!,
+      );
       final supabaseSession = supabaseResponse.session;
       if (supabaseSession == null) {
         throw const FormatException('Supabase n’a pas créé de session Google.');
@@ -283,7 +281,8 @@ class AuthController extends ChangeNotifier {
         );
       }
 
-      final status = await MedilinkApi.instance.googleStatus(supabaseAccessToken);
+      final status =
+          await MedilinkApi.instance.googleStatus(supabaseAccessToken);
       Map<String, dynamic> sessionUser;
       if (status['registered'] == true && status['user'] is Map) {
         sessionUser = Map<String, dynamic>.from(status['user'] as Map);
@@ -327,14 +326,27 @@ class AuthController extends ChangeNotifier {
       error = exception is PlatformException &&
               exception.code == 'sign_in_failed' &&
               exception.toString().contains('ApiException: 10')
-          ? 'Google refuse cette application (code 10). Vérifiez le package com.lolys.medilink et le SHA-1 du certificat de cette APK dans Firebase/Google Cloud, puis téléchargez le google-services.json actualisé.'
+          ? 'Google refuse cette application (code 10). Vérifiez le package com.lolys.medilink et le SHA-1 du certificat Android dans le client OAuth de Google Cloud.'
           : exception is AuthException
-              ? 'Authentification Supabase impossible : ${exception.message}'
+              ? _formatSupabaseAuthError(exception)
               : exception.toString();
     } finally {
       busy = false;
     }
     notifyListeners();
+  }
+
+  String _formatSupabaseAuthError(AuthException exception) {
+    final message = exception.message;
+    if (message.toLowerCase().contains('unsupported provider') ||
+        message.toLowerCase().contains('provider is not enabled')) {
+      return 'La connexion Google est désactivée dans Supabase. Activez le fournisseur Google dans Authentication > Sign In / Providers, puis configurez le Client ID et le Client Secret OAuth Web.';
+    }
+    if (message.toLowerCase().contains('audience') ||
+        message.toLowerCase().contains('client_id')) {
+      return 'Supabase a refusé le jeton Google. Dans son fournisseur Google, placez le Client ID Web en premier et ajoutez les Client IDs Android utilisés par cette application.';
+    }
+    return 'Authentification Supabase impossible : $message';
   }
 
   /// Demande une réinitialisation de mot de passe par e-mail.
@@ -361,9 +373,13 @@ class AuthController extends ChangeNotifier {
   Future<void> signOut() async {
     try {
       await PushNotificationService.instance.unregisterAuthenticatedDevice();
+    } catch (_) {
+      // Continue: an unavailable notification endpoint must not block logout.
+    }
+    try {
       await MedilinkApi.instance.logout();
     } catch (_) {
-      // Clear the local session even if revocation cannot reach the API.
+      // MedilinkApi.logout clears the secure session in its finally block.
     }
     _session = null;
     try {
@@ -378,10 +394,12 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _clearExpiredSession() {
-    PushNotificationService.instance.clearRegistrationState();
-    _session = null;
-    LiveState.clearSession();
+  void _handleRejectedSession() {
+    if (_session == null) return;
+    startupError =
+        'Le serveur a refusé la session enregistrée. Elle reste conservée sur cet appareil. Déconnectez-vous explicitement pour vous reconnecter.';
+    connectionUnavailable = true;
+    error = startupError;
     notifyListeners();
   }
 }

@@ -3,7 +3,13 @@ class AppEnvironment {
   AppEnvironment._();
 
   static const String apiBaseUrl = String.fromEnvironment('API_BASE_URL');
-  static const String googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
+  /// OAuth client ID for the Google Web application. Android uses this as its
+  /// server client ID so Google returns an ID token accepted by Supabase.
+  /// Keep GOOGLE_CLIENT_ID as a backwards-compatible fallback for local envs.
+  static const String googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: String.fromEnvironment('GOOGLE_CLIENT_ID'),
+  );
   static const String supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const String supabasePublishableKey =
       String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');

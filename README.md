@@ -23,7 +23,7 @@ Pour éviter qu'une APK soit construite sans les variables utilisées en Debug, 
 ```powershell
 Copy-Item .env.example.json .env.json
 # Renseignez API_BASE_URL (URL publique du backend pour une APK distribuée)
-# et GOOGLE_CLIENT_ID dans .env.json.
+# et GOOGLE_WEB_CLIENT_ID dans .env.json.
 
 $env:RELEASE_STORE_PASSWORD = "mot-de-passe-du-keystore"
 $env:RELEASE_KEY_PASSWORD = "mot-de-passe-de-la-cle"
@@ -45,7 +45,7 @@ Enregistrez le SHA-1 et le SHA-256 de cette clé dans les paramètres de l'appli
 
 ## Connexion à l'API v2
 
-Le client reçoit `API_BASE_URL` et `GOOGLE_CLIENT_ID` comme constantes de compilation avec `--dart-define-from-file=.env.json`. Le fichier local `.env.json` n'est pas versionné : créez-le à partir du modèle suivi `.env.example.json` :
+Le client reçoit `API_BASE_URL` et `GOOGLE_WEB_CLIENT_ID` comme constantes de compilation avec `--dart-define-from-file=.env.json`. Cette valeur doit être le Client ID OAuth de type **Application Web** : Flutter l'utilise comme `serverClientId` pour obtenir un jeton accepté par Supabase. Le Client ID Android (package + SHA-1 debug/release) reste dans la configuration Android Google et n'est pas passé comme `serverClientId`. Le fichier local `.env.json` n'est pas versionné : créez-le à partir du modèle suivi `.env.example.json` :
 
 ```powershell
 Copy-Item .env.example.json .env.json

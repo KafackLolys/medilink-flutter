@@ -241,11 +241,11 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                             label: const Text('Noter cette consultation'),
                           )
                         else
-                          Chip(
-                            avatar: const Icon(LineAwesomeIcons.star_solid,
-                                size: 16),
+                          OutlinedButton.icon(
+                            onPressed: () => _review(row),
+                            icon: const Icon(LineAwesomeIcons.star_solid),
                             label: Text(
-                                'Avis envoyé · ${row['review']['rating']}/5'),
+                                'Modifier mon avis · ${row['review']['rating']}/5'),
                           ),
                       if (widget.doctor &&
                           row['status'] == 'pending_confirmation')
@@ -285,13 +285,17 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
   }
 
   Future<void> _review(Map<String, dynamic> appointment) async {
-    var rating = 5;
-    final comment = TextEditingController();
+    final existingReview = appointment['review'];
+    final isEditing = existingReview is Map;
+    var rating = isEditing ? (existingReview['rating'] as num).toInt() : 5;
+    final comment = TextEditingController(
+      text: isEditing ? existingReview['comment']?.toString() ?? '' : '',
+    );
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Évaluer la consultation'),
+          title: Text(isEditing ? 'Modifier votre avis' : 'Évaluer la consultation'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -321,7 +325,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
             FilledButton(
                 onPressed: () =>
                     Navigator.pop(dialogContext, comment.text.trim()),
-                child: const Text('Envoyer l’avis')),
+                child: Text(isEditing ? 'Enregistrer les modifications' : 'Envoyer l’avis')),
           ],
         ),
       ),
@@ -329,22 +333,40 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
     comment.dispose();
     if (result == null || !mounted) return;
     try {
-      await MedilinkApi.instance.appointmentSubmitReview(
-        appointment['id'].toString(),
-        rating: rating,
-        comment: result.isEmpty ? null : result,
-      );
+      if (isEditing) {
+        await MedilinkApi.instance.appointmentUpdateReview(
+          appointment['id'].toString(),
+          rating: rating,
+          comment: result.isEmpty ? null : result,
+        );
+      } else {
+        await MedilinkApi.instance.appointmentSubmitReview(
+          appointment['id'].toString(),
+          rating: rating,
+          comment: result.isEmpty ? null : result,
+        );
+      }
     } catch (exception) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Envoi de l’avis impossible : $exception')),
       );
       return;
     }
+    if (!mounted) return;
     setState(() => appointment['review'] = {
           'rating': rating,
           'comment': result,
-          'createdAt': DateTime.now().toUtc().toIso8601String()
+          'createdAt': existingReview is Map
+              ? existingReview['createdAt']
+              : DateTime.now().toUtc().toIso8601String(),
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
         });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isEditing ? 'Votre avis a été modifié.' : 'Votre avis a été envoyé.'),
+      ),
+    );
   }
 
   String _format(String? raw) {

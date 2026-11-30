@@ -199,7 +199,7 @@ class _LoginState extends State<LoginScreen> {
                                 const SizedBox(height: 5),
                                 Text(
                                   !widget.auth.usesApi
-                                    ? 'Connexion indisponible — configurez API_BASE_URL'
+                                    ? 'Connexion indisponible - configurez API_BASE_URL'
                                     : registering ? 'Renseignez vos informations pour commencer.' : 'Connectez-vous pour accéder à votre espace.',
                                   style: const TextStyle(color: Color(0xff64748b), fontSize: 13, height: 1.45)),
                                 const SizedBox(height: 22),
