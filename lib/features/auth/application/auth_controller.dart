@@ -32,13 +32,10 @@ class AuthController extends ChangeNotifier {
       final restored = await MedilinkApi.instance.restoreSession();
       if (restored != null) _session = restored;
 
-      final online = await MedilinkApi.instance.checkConnection();
-      if (!online) {
-        connectionUnavailable = true;
-        return;
-      }
-
       if (_session != null) {
+        // Validate the saved session with the token itself. Checking the API
+        // root first can block startup even when the authenticated API routes
+        // are available, and does not satisfy the session restoration flow.
         await retryBackendConnection(notify: false);
         if (startupError != null && _session != null) {
           connectionUnavailable = true;
@@ -47,7 +44,11 @@ class AuthController extends ChangeNotifier {
         await PushNotificationService.instance.registerAuthenticatedDevice();
       }
     } catch (_) {
-      connectionUnavailable = true;
+      if (_session != null) {
+        connectionUnavailable = true;
+        startupError ??=
+            'Impossible de joindre les services MediLink. Réessayez dans quelques instants.';
+      }
     } finally {
       initializing = false;
       notifyListeners();
@@ -59,12 +60,6 @@ class AuthController extends ChangeNotifier {
     checkingBackend = true;
     notifyListeners();
     try {
-      final online = await MedilinkApi.instance.checkConnection();
-      if (!online) {
-        connectionUnavailable = true;
-        return;
-      }
-
       connectionUnavailable = false;
       startupError = null;
       if (_session != null) {
@@ -74,6 +69,10 @@ class AuthController extends ChangeNotifier {
           return;
         }
         await PushNotificationService.instance.registerAuthenticatedDevice();
+      } else {
+        // There is no saved session to validate. Let the user reach the login
+        // screen and report authentication/network errors on the login action.
+        connectionUnavailable = false;
       }
     } finally {
       checkingBackend = false;
@@ -356,12 +355,16 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      if (!MedilinkApi.instance.isConfigured) {
-        throw const MedilinkApiException(
-          'Le service MediLink n’est pas configuré. Définissez API_BASE_URL.',
+      if (AppEnvironment.supabaseUrl.isEmpty ||
+          AppEnvironment.supabasePublishableKey.isEmpty) {
+        throw const FormatException(
+          'La récupération du mot de passe n’est pas configurée. Vérifiez SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY.',
         );
       }
-      await MedilinkApi.instance.resetPassword(email.trim());
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        email.trim(),
+        redirectTo: 'medilink://auth/reset-password',
+      );
     } catch (exception) {
       error = exception.toString();
     } finally {
