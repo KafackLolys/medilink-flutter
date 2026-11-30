@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
 import 'core/config/app_environment.dart';
@@ -10,6 +11,18 @@ import 'features/auth/application/auth_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (AppEnvironment.supabaseUrl.isNotEmpty &&
+      AppEnvironment.supabasePublishableKey.isNotEmpty) {
+    try {
+      await Supabase.initialize(
+        url: AppEnvironment.supabaseUrl,
+        publishableKey: AppEnvironment.supabasePublishableKey,
+      );
+    } catch (error) {
+      debugPrint('Supabase Auth init error : $error');
+    }
+  }
 
   try {
     if (kIsWeb) {

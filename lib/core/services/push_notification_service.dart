@@ -306,7 +306,9 @@ Future<http.Response> _authenticatedActionRequest({
           'Accept': 'application/json',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({'refreshToken': refreshToken}),
+        body: jsonEncode({
+          'refreshToken': refreshToken,
+        }),
       )
       .timeout(const Duration(seconds: 12));
 

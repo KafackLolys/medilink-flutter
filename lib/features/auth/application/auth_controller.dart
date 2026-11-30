@@ -1,7 +1,7 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/api/medilink_api.dart';
 import '../../../core/config/app_environment.dart';
@@ -252,34 +252,30 @@ class AuthController extends ChangeNotifier {
       }
 
       final googleAuthentication = await account.authentication;
-      if (googleAuthentication.idToken == null) {
+      if (googleAuthentication.idToken == null ||
+          googleAuthentication.accessToken == null) {
         throw const FormatException(
           'Google n’a pas fourni de jeton d’identité. Vérifiez le client OAuth Web.',
         );
       }
 
-      // Le backend vérifie un Firebase ID token (provider google.com), pas
-      // le jeton OAuth Google brut. Échange donc le credential Google contre
-      // une session Firebase avant d'appeler les routes MediLink.
-      final credential = GoogleAuthProvider.credential(
-        idToken: googleAuthentication.idToken,
-        accessToken: googleAuthentication.accessToken,
-      );
-      final userCredential = await FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
-      final firebaseUser = userCredential.user;
-      if (firebaseUser == null) {
+      if (AppEnvironment.supabaseUrl.isEmpty ||
+          AppEnvironment.supabasePublishableKey.isEmpty) {
         throw const FormatException(
-          'Firebase n’a pas retourné de compte utilisateur.',
+          'Configurez SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY pour Google.',
         );
       }
-      final firebaseIdToken = await firebaseUser.getIdToken(true);
-      if (firebaseIdToken == null || firebaseIdToken.isEmpty) {
-        throw const FormatException(
-          'Impossible de récupérer le jeton Firebase.',
-        );
+      final supabaseResponse = await Supabase.instance.client.auth
+          .signInWithIdToken(
+            provider: OAuthProvider.google,
+            idToken: googleAuthentication.idToken!,
+            accessToken: googleAuthentication.accessToken!,
+          );
+      final supabaseSession = supabaseResponse.session;
+      if (supabaseSession == null) {
+        throw const FormatException('Supabase n’a pas créé de session Google.');
       }
+      final supabaseAccessToken = supabaseSession.accessToken;
 
       if (!MedilinkApi.instance.isConfigured) {
         throw const FormatException(
@@ -287,15 +283,13 @@ class AuthController extends ChangeNotifier {
         );
       }
 
-      // Le backend attend un Firebase ID token et sépare les comptes
-      // existants des nouvelles inscriptions Google.
-      final status = await MedilinkApi.instance.googleStatus(firebaseIdToken);
+      final status = await MedilinkApi.instance.googleStatus(supabaseAccessToken);
       Map<String, dynamic> sessionUser;
       if (status['registered'] == true && status['user'] is Map) {
         sessionUser = Map<String, dynamic>.from(status['user'] as Map);
       } else {
         final completed = await MedilinkApi.instance.googleComplete(
-          firebaseIdToken,
+          supabaseAccessToken,
           role,
         );
         final user = completed['user'];
@@ -314,7 +308,9 @@ class AuthController extends ChangeNotifier {
       }
       final session = <String, dynamic>{
         'user': sessionUser,
-        'idToken': firebaseIdToken,
+        'idToken': supabaseAccessToken,
+        'refreshToken': supabaseSession.refreshToken,
+        'expiresIn': supabaseSession.expiresIn,
         'tokenType': 'Bearer',
       };
       _session = session;
@@ -322,10 +318,9 @@ class AuthController extends ChangeNotifier {
       await PushNotificationService.instance.registerAuthenticatedDevice();
       startupError = null;
     } catch (exception) {
-      // Évite de laisser une session Firebase active si l'API MediLink
-      // n'a pas pu terminer l'authentification.
+      // Évite de conserver une session OAuth locale incomplète.
       try {
-        await FirebaseAuth.instance.signOut();
+        await Supabase.instance.client.auth.signOut();
       } catch (_) {
         // L'erreur d'authentification initiale reste prioritaire.
       }
@@ -333,8 +328,8 @@ class AuthController extends ChangeNotifier {
               exception.code == 'sign_in_failed' &&
               exception.toString().contains('ApiException: 10')
           ? 'Google refuse cette application (code 10). Vérifiez le package com.lolys.medilink et le SHA-1 du certificat de cette APK dans Firebase/Google Cloud, puis téléchargez le google-services.json actualisé.'
-          : exception is FirebaseAuthException
-              ? 'Authentification Firebase impossible : ${exception.message ?? exception.code}'
+          : exception is AuthException
+              ? 'Authentification Supabase impossible : ${exception.message}'
               : exception.toString();
     } finally {
       busy = false;
@@ -372,8 +367,8 @@ class AuthController extends ChangeNotifier {
     }
     _session = null;
     try {
-      await FirebaseAuth.instance.signOut();
       await GoogleSignIn().signOut();
+      await Supabase.instance.client.auth.signOut();
     } catch (_) {
       // La session locale MediLink est déjà supprimée.
     }

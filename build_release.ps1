@@ -21,7 +21,29 @@ if (Test-Path $envFilePath) {
 }
 
 Write-Host "[DEBUG] build_release.ps1 démarré depuis $PSScriptRoot" -ForegroundColor Cyan
-$flutter = Get-Command flutter -ErrorAction Stop
+
+# ── Localiser l'exécutable flutter ──────────────────────────────────────────
+$flutter = $null
+try {
+  $flutter = Get-Command flutter -ErrorAction Stop
+} catch {
+  # flutter n'est pas dans le PATH : chercher dans les emplacements habituels
+  $candidates = @(
+    'E:\Projet\autres\SDK flutter\flutter\bin\flutter.bat',
+    'C:\src\flutter\bin\flutter.bat',
+    "$env:USERPROFILE\flutter\bin\flutter.bat",
+    "$env:PROGRAMFILES\flutter\bin\flutter.bat"
+  )
+  foreach ($c in $candidates) {
+    if (Test-Path $c) {
+      $flutter = Get-Command $c -ErrorAction SilentlyContinue
+      if ($flutter) { break }
+    }
+  }
+}
+if (-not $flutter) {
+  throw "Flutter introuvable. Ajoutez flutter à votre PATH ou corrigez le chemin dans build_release.ps1."
+}
 Write-Host "[DEBUG] flutter trouvé : $($flutter.Source)" -ForegroundColor Cyan
 $envFile = Join-Path $PSScriptRoot '.env.json'
 if (-not (Test-Path $envFile)) {
@@ -51,8 +73,9 @@ if (-not $androidClient) {
 
 if ([string]::IsNullOrWhiteSpace($env:RELEASE_STORE_PASSWORD) -or
     [string]::IsNullOrWhiteSpace($env:RELEASE_KEY_PASSWORD)) {
-  throw "Définissez RELEASE_STORE_PASSWORD et RELEASE_KEY_PASSWORD dans votre session PowerShell."
+  throw "Définissez RELEASE_STORE_PASSWORD et RELEASE_KEY_PASSWORD dans votre session PowerShell (ou dans .env)."
 }
+Write-Host "[DEBUG] Credentials Release : STORE_PASSWORD=$env:RELEASE_STORE_PASSWORD, KEY_ALIAS=$env:RELEASE_KEY_ALIAS, KEYSTORE=$env:RELEASE_KEYSTORE_PATH" -ForegroundColor Cyan
 if ([string]::IsNullOrWhiteSpace($env:RELEASE_KEY_ALIAS)) {
   $env:RELEASE_KEY_ALIAS = 'medilink-release'
 }

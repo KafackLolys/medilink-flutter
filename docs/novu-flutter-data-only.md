@@ -47,4 +47,17 @@ Tester séparément :
 - application en arrière-plan : une seule notification avec l'icône métier ;
 - application arrêtée : une seule notification avec l'icône métier.
 
-Après modification du workflow, reconstruire et réinstaller l'APK Release.
+Après modification du workflow, relancer l'application en mode debug sur le
+téléphone ou BlueStacks avec la configuration habituelle :
+
+```powershell
+flutter run -d <device-id> --dart-define-from-file=.env.json
+```
+
+Dans les logs Flutter, vérifier `[FCM] Notification rendering` :
+`hasNotificationPayload` doit valoir `false`, `resolvedType` doit contenir un
+type reconnu (`new_message`, `proposal_received`, `appointment_updated` ou
+`relevant_need`) et `icon` doit désigner l'une des ressources `ic_stat_*`.
+Avec `hasNotificationPayload=true`, Android affiche directement la
+notification et Flutter ne peut pas choisir l'icône métier en arrière-plan ;
+il faut corriger la configuration FCM de l'étape Novu avant de retester.
