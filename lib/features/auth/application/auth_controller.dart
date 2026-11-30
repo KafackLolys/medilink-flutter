@@ -7,6 +7,7 @@ import '../../../core/api/medilink_api.dart';
 import '../../../core/config/app_environment.dart';
 import '../../../core/data/live_state.dart';
 import '../../../core/services/push_notification_service.dart';
+import 'auth_error_formatter.dart';
 
 class AuthController extends ChangeNotifier {
   AuthController() {
@@ -366,7 +367,7 @@ class AuthController extends ChangeNotifier {
         redirectTo: 'medilink://auth/reset-password',
       );
     } catch (exception) {
-      error = exception.toString();
+      error = formatPasswordRecoveryError(exception);
     } finally {
       busy = false;
     }

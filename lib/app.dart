@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/auth/application/auth_controller.dart';
+import 'features/auth/application/auth_error_formatter.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/presentation/password_recovery_screen.dart';
 import 'features/auth/presentation/connection_unavailable_screen.dart';
@@ -74,8 +75,7 @@ class _MediLinkAppState extends State<MediLinkApp> {
     if (!mounted) return;
     setState(() {
       _recoverySession = true;
-      _recoveryError =
-          'Lien de récupération expiré ou invalide. Demandez un nouvel e-mail. ($error)';
+      _recoveryError = formatPasswordRecoveryError(error);
     });
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../application/auth_controller.dart';
+import '../application/auth_error_formatter.dart';
 
 class PasswordRecoveryScreen extends StatefulWidget {
   const PasswordRecoveryScreen({
@@ -90,12 +91,11 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
       );
     } on AuthException catch (error) {
       if (mounted) {
-        setState(() => _error = error.message);
+        setState(() => _error = formatPasswordRecoveryError(error));
       }
     } catch (error) {
       if (mounted) {
-        setState(
-            () => _error = 'La mise à jour du mot de passe a échoué : $error');
+        setState(() => _error = formatPasswordRecoveryError(error));
       }
     } finally {
       if (mounted) {
