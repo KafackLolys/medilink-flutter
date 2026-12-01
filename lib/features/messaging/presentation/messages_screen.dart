@@ -404,6 +404,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       'createdAt': DateTime.now().toIso8601String(),
       'deliveryStatus': 'sending',
     };
+    // Affichage optimiste immédiat : la confirmation métier vient de l'API,
+    // tandis que Novu/FCM est distribué en arrière-plan après persistance.
     setState(() {
       messages.add(pending);
       controller.clear();
