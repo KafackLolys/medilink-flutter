@@ -116,32 +116,27 @@ Future<void> _showRemoteNotification(
 ) async {
   final rawData = Map<String, dynamic>.from(message.data);
 
-  // Novu/FCM peuvent transporter les métadonnées dans data, payload ou
-  // metadata, sous forme d'objet ou de JSON sérialisé. Fusionner les niveaux
-  // internes d'abord, puis les champs racine (qui restent prioritaires).
-  final nestedData = <String, dynamic>{};
-  for (final key in const ['metadata', 'payload', 'data']) {
-    final nestedRaw = rawData[key];
-    final decoded = nestedRaw is Map
-        ? Map<String, dynamic>.from(nestedRaw)
-        : nestedRaw is String
-            ? _decodeNotificationPayload(nestedRaw)
-            : <String, dynamic>{};
-    nestedData.addAll(decoded);
-  }
-  final data = <String, dynamic>{...nestedData, ...rawData};
+  // Novu et les adaptateurs FCM ne conservent pas toujours la même
+  // enveloppe. Extraire les objets imbriqués connus (y compris les champs
+  // réservés Novu lorsqu'ils contiennent réellement un payload), sans jamais
+  // interpréter __nvMessageId comme une catégorie métier.
+  final data = _extractNotificationData(rawData);
   final title = message.notification?.title ??
       data['title']?.toString() ??
       'Notification MediLink';
   final body = message.notification?.body ?? data['body']?.toString() ?? '';
   final conversationId = data['conversationId']?.toString();
-  final notificationType = data['type'] ??
-      data['notificationType'] ??
-      data['notification_type'] ??
-      data['eventType'] ??
-      data['event_type'] ??
-      data['category'] ??
-      data['event'];
+  final notificationType = _firstPresent(data, const [
+    'type',
+    'notificationType',
+    'notification_type',
+    'eventType',
+    'event_type',
+    'category',
+    'event',
+    'kind',
+  ]);
+  final normalizedType = _normalizeNotificationType(notificationType);
   final notificationIcon = _notificationIconForType(notificationType);
 
   // Ne jamais confondre l'icône générique par défaut avec une icône métier :
@@ -161,7 +156,12 @@ Future<void> _showRemoteNotification(
       'was found in the Novu/FCM payload.',
     );
   }
-  final isChat = notificationType?.toString().toLowerCase().replaceAll('-', '_') == 'new_message' &&
+  final isChat = const {
+        'new_message',
+        'message_created',
+        'chat_message',
+        'new_chat_message',
+      }.contains(normalizedType) &&
       conversationId != null &&
       conversationId.isNotEmpty;
 
@@ -248,6 +248,51 @@ Map<String, dynamic> _decodeNotificationPayload(String? raw) {
     return <String, dynamic>{};
   }
 }
+
+/// Déplie uniquement les enveloppes connues de Novu/FCM. Les données racine
+/// restent prioritaires afin qu'un champ explicite ne soit pas écrasé.
+Map<String, dynamic> _extractNotificationData(
+  Map<String, dynamic> raw, {
+  int depth = 0,
+}) {
+  if (depth >= 4) return Map<String, dynamic>.from(raw);
+
+  final merged = <String, dynamic>{};
+  for (final key in const [
+    'metadata',
+    'payload',
+    'data',
+    '__nvMessage',
+    '__nvPayload',
+    '__nvData',
+  ]) {
+    final value = raw[key];
+    final nested = value is Map
+        ? Map<String, dynamic>.from(value)
+        : value is String
+            ? _decodeNotificationPayload(value)
+            : <String, dynamic>{};
+    if (nested.isNotEmpty) {
+      merged.addAll(_extractNotificationData(nested, depth: depth + 1));
+    }
+  }
+  merged.addAll(raw);
+  return merged;
+}
+
+dynamic _firstPresent(Map<String, dynamic> data, List<String> keys) {
+  for (final key in keys) {
+    final value = data[key];
+    if (value != null && value.toString().trim().isNotEmpty) return value;
+  }
+  return null;
+}
+
+String _normalizeNotificationType(dynamic value) => (value?.toString() ?? '')
+    .trim()
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+    .replaceAll(RegExp(r'_+'), '_');
 
 /// Traite les actions sans ouvrir l'interface, même si l'application est
 /// arrêtée. Le jeton Firebase est relu depuis le stockage sécurisé.
