@@ -243,7 +243,7 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                               Navigator.pop(context);
                               _openAppointmentChat(row, title);
                             },
-                            icon: const Icon(LineAwesomeIcons.comment_dots_solid),
+                            icon: const Icon(Icons.message_outlined),
                             label: const Text('Envoyer un message'),
                           ),
                         ),
