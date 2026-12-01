@@ -12,3 +12,5 @@ build/
 
 
 medilink-2027-firebase-adminsdk-fbsvc-ebf9a09900.json
+# Widget Preview related
+.widget_preview/
