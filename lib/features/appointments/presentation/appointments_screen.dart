@@ -4,6 +4,7 @@ import 'package:line_awesome_flutter/line_awesome_flutter.dart';
 import '../../../core/api/medilink_api.dart';
 import '../../../core/data/live_state.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../messaging/presentation/messages_screen.dart';
 
 class AppointmentsScreen extends StatefulWidget {
   const AppointmentsScreen({super.key, required this.doctor});
@@ -233,6 +234,19 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                       Text(
                           '$date\n$detail\nStatut : ${_status(row['status']?.toString())}'),
                       const SizedBox(height: 16),
+                      if ((row['status'] == 'confirmed' || row['status'] == 'completed') &&
+                          row['conversationId']?.toString().isNotEmpty == true)
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _openAppointmentChat(row, title);
+                            },
+                            icon: const Icon(Icons.message_outlined),
+                            label: const Text('Envoyer un message'),
+                          ),
+                        ),
                       if (!widget.doctor && row['status'] == 'completed')
                         if (row['review'] == null)
                           FilledButton.icon(
@@ -264,6 +278,28 @@ class _AppointmentsScreenState extends State<AppointmentsScreen> {
                               child: const Text('Marquer terminé')),
                         ]),
                     ]))));
+  }
+
+  Future<void> _openAppointmentChat(
+    Map<String, dynamic> appointment,
+    String contactName,
+  ) async {
+    final conversationId = appointment['conversationId']?.toString();
+    if (conversationId == null || conversationId.isEmpty || !mounted) return;
+    await Navigator.push(
+      this.context,
+      MaterialPageRoute(
+        builder: (_) => ConversationScreen(
+          doctor: widget.doctor,
+          conversation: {
+            'id': conversationId,
+            'participantName': contactName,
+            'lastMessage': '',
+            'messages': <Map<String, dynamic>>[],
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _updateStatus(
